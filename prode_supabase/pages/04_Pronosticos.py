@@ -440,7 +440,28 @@ zonas_lista = sorted(
 
 
 def etiqueta_zona(z):
-    return "Interzonal" if z == "Interzonal" else f"Zona {z}"
+    if z in ("Interzonal", "Playoffs"):
+        return z
+    return f"Zona {z}"
+
+
+# Nombre de cada fase de playoffs según su fecha_numero (17 = octavos, etc.).
+# Si más adelante se cargan partidos con fecha 19 o 20, aparecen solos.
+_FASES_PLAYOFFS = {
+    17: "8VOS DE FINAL",
+    18: "CUARTOS DE FINAL",
+    19: "SEMIFINALES",
+    20: "FINAL",
+}
+
+
+def etiqueta_fecha(zona, f):
+    if zona == "Playoffs":
+        try:
+            return _FASES_PLAYOFFS.get(int(f), f"FASE {f}")
+        except (TypeError, ValueError):
+            return f"FASE {f}"
+    return f"FECHA {f}"
 
 
 VIOLET = "#a78bfa"
@@ -678,7 +699,8 @@ def render_card_partido(local, visitante, fecha_partido, hora, estadio,
             + '<div class="candado">🔒</div>'
             + '<div class="titulo">Nombres ocultos</div>'
             + '<div class="subtitulo">Quién apostó a qué se va a revelar '
-            'automáticamente apenas arranque el partido. '
+            'automáticamente apenas arranque el partido, para que nadie '
+            'pueda copiarse de otro participante.</div>'
             + '</div>'
         )
 
@@ -731,7 +753,7 @@ for tab, zona in zip(tabs_zona, zonas_lista):
         # 01_Resultados.py (mismo mecanismo de key= -> clase st-key-<key>) ──
         with st.container(key=f"fecha_wrap_{zona}"):
             st.markdown(
-                f'<div class="fecha-slider-label">FECHA {st.session_state[key_fecha]}'
+                f'<div class="fecha-slider-label">{etiqueta_fecha(zona, st.session_state[key_fecha])}'
                 f'<div class="fecha-slider-sub">estás parado acá</div></div>',
                 unsafe_allow_html=True
             )
@@ -739,7 +761,7 @@ for tab, zona in zip(tabs_zona, zonas_lista):
             fecha_cols = st.columns(len(fechas_zona))
             for i, f in enumerate(fechas_zona):
                 with fecha_cols[i]:
-                    if st.button("●", key=f"pron_fdot_{zona}_{f}", help=f"Ir a la fecha {f}"):
+                    if st.button("●", key=f"pron_fdot_{zona}_{f}", help=f"Ir a {etiqueta_fecha(zona, f).lower()}"):
                         st.session_state[key_fecha] = f
                         st.session_state[f"pron_idx_{zona}_{f}"] = 0
                         st.rerun()
