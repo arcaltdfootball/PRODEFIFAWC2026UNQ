@@ -20,7 +20,24 @@ def obtener_mes_actual_label():
     lugares siempre muestran exactamente el mismo mes sin duplicar lógica.
     """
     hoy = datetime.now(TZ_ARG).date()
-    return f"{_MESES_ES[hoy.month]} {hoy.year}"
+    # Diciembre forma parte de Noviembre: en diciembre se sigue mostrando y
+    # computando "Noviembre".
+    mes_num = 11 if hoy.month == 12 else hoy.month
+    return f"{_MESES_ES[mes_num]} {hoy.year}"
+
+
+def _fecha_a_date(valor):
+    """Convierte `partidos.fecha_partido` (ISO, dd/mm/aaaa, etc.) a date.
+    Devuelve None si no se puede interpretar."""
+    if not valor:
+        return None
+    txt = str(valor).strip().split("T")[0].split(" ")[0]
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%y"):
+        try:
+            return datetime.strptime(txt, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def _fetch_all(tabla_query_factory, tamano_pagina=1000):
@@ -157,6 +174,7 @@ def obtener_ranking_mes_actual():
     jugadores = [j for j in jugadores if j.get("pagado") and j.get("activo", True)]
 
     mes_actual = obtener_mes_actual_label().strip().lower()
+    es_noviembre = mes_actual.split()[0] == "noviembre"
 
     mapa_meses = _fetch_all(lambda: sb.table("fecha_mes_map").select("fecha_numero, mes"))
     fechas_del_mes_actual = {
@@ -164,9 +182,39 @@ def obtener_ranking_mes_actual():
         if (r.get("mes") or "").strip().lower() == mes_actual
     }
 
+    # Diciembre forma parte de Noviembre: las Fechas asignadas a "Diciembre"
+    # en la pestaña Meses también se computan dentro de noviembre.
+    if es_noviembre:
+        for r in mapa_meses:
+            mes_txt = (r.get("mes") or "").strip().lower().split()
+            if mes_txt and mes_txt[0] == "diciembre":
+                fechas_del_mes_actual.add(r["fecha_numero"])
+
     partidos = _fetch_all(
-        lambda: sb.table("partidos").select("id, fecha_numero, goles_local, goles_visitante")
+        lambda: sb.table("partidos").select(
+            "id, fecha_numero, fecha_partido, goles_local, goles_visitante"
+        )
     )
+
+    # Además, toda Fecha con partidos de fecha REAL en diciembre se suma a
+    # noviembre, salvo que el admin ya la haya asignado a otro mes distinto
+    # de noviembre/diciembre.
+    if es_noviembre:
+        anio = mes_actual.split()[-1]
+        asignada = {
+            r["fecha_numero"]: ((r.get("mes") or "").strip().lower().split() or [""])[0]
+            for r in mapa_meses if r.get("mes")
+        }
+        for p in partidos:
+            fn = p.get("fecha_numero")
+            f = _fecha_a_date(p.get("fecha_partido"))
+            if fn is None or f is None or f.month != 12:
+                continue
+            if anio.isdigit() and f.year != int(anio):
+                continue
+            if asignada.get(fn, "noviembre") in ("noviembre", "diciembre"):
+                fechas_del_mes_actual.add(fn)
+
     # Solo partidos cuya Fecha está asignada al mes en curso.
     partidos_por_id = {
         p["id"]: p for p in partidos
