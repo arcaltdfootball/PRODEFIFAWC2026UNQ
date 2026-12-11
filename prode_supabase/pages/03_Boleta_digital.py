@@ -818,6 +818,11 @@ def _generar_password(largo: int = 8) -> str:
 # que ve cada jugador al loguearse.
 # ══════════════════════════════════════════════════════════════════════════
 _COLORES_ZONA = {"A": "#e8c96b", "B": "#60a5fa", "Interzonal": "#c4a1ff", "PLAYOFFS": "#f97373"}
+
+
+def _es_playoffs(z) -> bool:
+    """True para la zona de playoffs, sin importar mayúsculas ("Playoffs" en la base)."""
+    return str(z).strip().lower() == "playoffs"
 _MEDALLAS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 
@@ -988,8 +993,8 @@ def _resumen_zonas_html(pron_j, jugados_zf, zonas_orden, mes_label=""):
     _sufijo = f" de {_html.escape(str(mes_label))}" if mes_label else ""
     bloques = [f'<div class="pc-sec">Aciertos por zona y fecha{_sufijo}</div>']
     for zona in zonas_orden:
-        color = _COLORES_ZONA.get(zona, "#e8c96b")
-        titulo = zona if zona in ("Interzonal", "PLAYOFFS") else f"Zona {zona}"
+        color = _COLORES_ZONA["PLAYOFFS"] if _es_playoffs(zona) else _COLORES_ZONA.get(zona, "#e8c96b")
+        titulo = "PLAYOFFS" if _es_playoffs(zona) else zona if zona == "Interzonal" else f"Zona {zona}"
         fechas = jugados_zf.get(zona, {})
         if not fechas:
             bloques.append(
@@ -1052,7 +1057,7 @@ def _zonas_html_perfil(jugador_id, mes_label):
             continue
         por_zona.setdefault(p["zona"], {}).setdefault(p["fecha_numero"], []).append(p)
     zonas_orden = sorted(
-        por_zona.keys(), key=lambda z: (0 if z == "A" else 1 if z == "B" else 3 if z == "PLAYOFFS" else 2, z)
+        por_zona.keys(), key=lambda z: (0 if z == "A" else 1 if z == "B" else 3 if _es_playoffs(z) else 2, z)
     )
 
     jugados_zf = {}  # zona -> fecha -> [partido_id jugados]
@@ -2258,13 +2263,13 @@ def agrupar_por_zona_fecha(partidos):
     for p in partidos:
         por_zona.setdefault(p["zona"], {}).setdefault(p["fecha_numero"], []).append(p)
     zonas_orden = sorted(
-        por_zona.keys(), key=lambda z: (0 if z == "A" else 1 if z == "B" else 3 if z == "PLAYOFFS" else 2, z)
+        por_zona.keys(), key=lambda z: (0 if z == "A" else 1 if z == "B" else 3 if _es_playoffs(z) else 2, z)
     )
     return por_zona, zonas_orden
 
 
 def etiqueta_zona(z):
-    return z if z in ("Interzonal", "PLAYOFFS") else f"Zona {z}"
+    return "PLAYOFFS" if _es_playoffs(z) else z if z == "Interzonal" else f"Zona {z}"
 
 
 _COLOR_FORMA = {"V": "#22c55e", "E": "#9ca3af", "D": "#ef4444"}  # verde / gris / rojo
